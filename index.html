@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Line Up">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Match Day Line Up</title>
+<meta name="claude:search" content="A wrestling match-day lineup tool for an iPad. Pick a dual meet from the team schedule, type each wrestler's weigh-in weight, choose the starting weight, and the 13-bout lineup fills in with likely matchups, alternates and win-loss records for both teams. Looks like a coach's clipboard sheet in Knoch navy and Vegas gold.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Zilla+Slab:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a coach's clipboard on match day — quick, legible, no fuss.
+   IDEA: the paper "Match Day Line Up" sheet, made live.
+   PICTURE: the 13-bout sheet itself, rotated to the drawn starting weight.
+   COLOUR and TYPE: Knoch HS brand guide — Navy #1c2957, Gold #cdb87c, Light Gold #eede9e, Gray #a4a4a4, White; slab (CityD stand-in) for titles, Oswald (Alternate Gothic stand-in) for numbers, Arial body.
+   LAYOUT: landscape = sheet left, weigh-in board right; portrait = stacked. */
+:root{color-scheme:light dark;--navy:#1c2957;--lgold:#eede9e;--gray:#a4a4a4;--bg:light-dark(#ededed,#131c3f);--sheet:light-dark(#fff,#1c2957);--ink:light-dark(#141c3b,#f4f1e6);--mute:light-dark(#5f6370,#b7bccb);--line:light-dark(#d9d9d9,#33417a);--blue:#1c2957;--blue2:light-dark(#1c2957,#eede9e);--gold:#cdb87c;--hi:light-dark(#f8f0cf,#2a3566);--win:light-dark(#1d6b45,#8fdcb2);--loss:light-dark(#a3261c,#ff9d93);--soft:light-dark(#f5f5f3,#243166)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Arial,Helvetica,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2{font-family:'Zilla Slab',Rockwell,Georgia,serif;font-weight:700;letter-spacing:.005em}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--sheet);padding:0 14px;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#fff;padding:14px max(2.5vw,14px) 0;border-bottom:5px solid var(--gold)}
+.brand{display:flex;align-items:center;gap:14px}.brand img{height:68px;width:auto;flex:none}
+.top h1 small{display:block;font:600 13px/1.2 Oswald,Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--lgold);margin-bottom:3px}
+.tr{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;justify-content:space-between}
+.top h1{margin:0;font-size:32px;line-height:1.05}
+.top h1 span{color:var(--gold)}
+.rec b{font:600 22px Oswald,sans-serif;color:var(--lgold);margin-left:6px}
+.rec{font-size:14px;opacity:.9}
+.meets{display:flex;gap:8px;overflow-x:auto;padding:12px 0 14px;scroll-snap-type:x proximity}
+.meet{flex:none;scroll-snap-align:start;text-align:left;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);color:#fff;padding:7px 12px;line-height:1.2;min-width:120px}
+.meet small{display:block;font-weight:500;opacity:.8;font-size:12.5px}
+.meet{border-radius:10px}.meet.on{background:var(--gold);color:var(--navy);border-color:var(--gold)}
+.meet.past{opacity:.55}
+.meet .res{font-size:12.5px}
+</style>
+<header class="top">
+  <div class="tr">
+    <div class="brand"><img src="knoch-shield.png" alt="Knoch Knights shield"><h1><small>Knoch Knights Wrestling</small>Match Day <span>Line Up</span></h1></div>
+    <div class="rec" id="teamRec"></div>
+  </div>
+  <div class="meets" id="meets" aria-label="Dual meet schedule"></div>
+</header>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:12px max(2.5vw,14px);background:var(--sheet);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lab{font-size:13px;color:var(--mute);font-weight:600}
+.starts{display:flex;gap:4px;overflow-x:auto;max-width:100%}
+.starts button{min-width:48px;padding:0 6px;font-family:Oswald,sans-serif;font-size:17px}
+.starts button.on{background:var(--navy);color:#fff;border-color:var(--gold);box-shadow:inset 0 -3px 0 var(--gold)}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--sheet);padding:0 10px;font-size:16px}
+.tog{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;min-height:44px}
+.tog input{width:22px;height:22px;accent-color:var(--gold)}
+.act{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.act .pri,.pri{background:var(--gold)!important;border-color:var(--gold)!important;color:var(--navy)!important}
+#oppPick{display:none}
+</style>
+<div class="bar">
+  <div class="grp" id="oppPick"><span class="lab">Opponent</span><select id="oppSel"></select></div>
+  <div class="grp"><span class="lab">Start at</span><div class="starts" id="starts"></div></div>
+  <div class="grp"><span class="lab">Allowance</span><select id="allow"><option value="0">None</option><option value="1">+1 lb</option><option value="2">+2 lb</option><option value="3">+3 lb</option></select></div>
+  <label class="tog"><input type="checkbox" id="up" checked> Can bump up one weight</label>
+  <div class="act"><span class="lab" id="upd"></span><button id="pasteBtn">Update a team</button><button id="reset">Reset lineup</button><button class="pri" id="copy">Copy lineup</button></div>
+</div>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px max(2.5vw,14px) 30px;align-items:start}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--sheet);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ch{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 14px;border-bottom:3px solid var(--gold)}
+.ch h2{margin:0;font-size:21px}
+.ch .sub{font-size:13px;color:var(--mute)}
+table.sheet{width:100%;border-collapse:collapse;table-layout:fixed}
+.sheet th{font-family:Oswald,sans-serif;font-weight:500;font-size:14px;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:8px 10px;background:var(--navy);color:#fff;border-bottom:1px solid var(--line)}
+.sheet th.w{color:var(--lgold)}
+.sheet td{border-bottom:1px solid var(--line);vertical-align:top;padding:0}
+.sheet .m{width:54px;text-align:center;vertical-align:middle;font-family:Oswald,sans-serif;font-size:20px;color:var(--mute)}
+.sheet .w{width:70px;text-align:center;vertical-align:middle;font-family:Oswald,sans-serif;font-size:22px;color:var(--blue2);border-inline:1px solid var(--line)}
+.sheet tr.first .m{color:var(--ink)}
+.sheet tr.first td{background:var(--hi)}
+.sheet tr.first .m{box-shadow:inset 5px 0 0 var(--gold)}
+.slot{display:flex;flex-direction:column}
+.c{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;min-height:34px;border:0;border-radius:0;background:none;text-align:left;font-weight:500;font-size:15px;width:100%;border-bottom:1px dashed var(--line)}
+.c:last-child{border-bottom:0}
+.c.main{font-weight:700;font-size:16px;min-height:42px}
+.c.alt{color:var(--mute)}
+.c .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c .rt{display:flex;gap:6px;align-items:center;flex:none;font-size:13px;white-space:nowrap}
+.r{font-weight:600}.r.g{color:var(--win)}.r.b{color:var(--loss)}
+.tag{font-size:11.5px;padding:1px 6px;border-radius:99px;background:var(--soft);color:var(--mute);font-weight:600}
+.tag.wi{background:light-dark(#e8eaf1,#2b3974);color:var(--blue2)}
+.tag.pin{background:var(--gold);color:var(--navy)}
+.note{margin:0;padding:10px 14px;background:var(--hi);font-size:14px;border-bottom:1px solid var(--line)}
+.note button{min-height:36px;margin-left:6px;font-size:14px}
+.empty{color:var(--mute);font-style:italic;font-weight:500}
+@media(max-width:600px){.sheet .m{width:36px;font-size:16px}.sheet .w{width:50px;font-size:17px}.c{padding:5px 6px;font-size:14px}.c .rt .tag{display:none}}
+</style>
+<main>
+<section class="card" aria-label="Lineup">
+  <div class="ch"><h2 id="sheetTitle">Lineup</h2><span class="sub">Tap a name to lock it in at that weight</span></div>
+  <p class="note" id="oppNote" hidden></p>
+  <table class="sheet">
+    <thead><tr><th class="m">#</th><th>Knoch Knights</th><th class="w">Wt</th><th id="oppHead">Opponent</th></tr></thead>
+    <tbody id="sheet"></tbody>
+  </table>
+</section>
+
+<style>
+.tabs{display:flex;gap:6px;padding:10px 12px 0}
+.tabs button{flex:1}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--gold);box-shadow:inset 0 -3px 0 var(--gold)}
+.wl{list-style:none;margin:0;padding:6px 0}
+.wr{display:grid;grid-template-columns:minmax(0,1fr) 92px 62px 48px;gap:8px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--line)}
+.wr.out{opacity:.45}
+.wr .who{line-height:1.25}
+.wr .who b{display:block;font-weight:600;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr .who span{font-size:12.5px;color:var(--mute)}
+.wr input{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:0 8px;font-size:18px;text-align:right;font-family:Oswald,sans-serif}
+.cls{font-family:Oswald,sans-serif;font-size:18px;text-align:center;color:var(--blue2)}
+.cls.over{color:var(--loss);font-size:13px}
+.ob{min-height:40px;padding:0;font-size:12.5px}
+.ob.on{background:var(--loss);border-color:var(--loss);color:#fff}
+.hint{font-size:13px;color:var(--mute);padding:8px 12px 12px}
+.add{display:flex;gap:8px;padding:10px 12px}
+.add input{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:0 10px;font-size:16px}
+</style>
+<section class="card" aria-label="Weigh-ins">
+  <div class="ch"><h2>Weigh-ins</h2><span class="sub" id="wiCount"></span></div>
+  <div class="tabs"><button id="tabK" class="on">Knoch</button><button id="tabO">Opponent</button></div>
+  <ul class="wl" id="wl"></ul>
+  <div class="add"><input id="addName" placeholder="Add a wrestler (name)" autocomplete="off"><button id="addBtn">Add</button></div>
+  <p class="hint">Weigh-in sets each wrestler's weight class (lowest class at or above the scale weight, plus any allowance). Blank weigh-in uses the weights he has wrestled this season. "Out" removes him from the lineup.</p>
+</section>
+</main>
+
+<style>
+.foot{padding:0 max(2.5vw,14px) 30px;font-size:13px;color:var(--mute)}
+.foot a{color:var(--blue2)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--sheet);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+#copyBox{display:none;margin:0 max(2.5vw,14px) 20px;width:calc(100% - 2*max(2.5vw,14px));min-height:200px;font:14px/1.4 ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--sheet);padding:10px}
+</style>
+<style>
+.ov{position:fixed;inset:0;background:rgba(5,12,30,.55);display:grid;place-items:center;z-index:20;padding:16px}
+.ov[hidden]{display:none}
+.pn{background:var(--sheet);border-radius:16px;max-width:640px;width:100%;padding:18px;display:grid;gap:12px;max-height:92vh;overflow:auto}
+.pn h2{margin:0;font-size:22px}
+.pn ol{margin:0;padding-left:20px;font-size:15px;color:var(--mute)}
+.pn textarea{min-height:180px;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:10px;font-size:16px;width:100%}
+.pr{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pr .sp{flex:1}
+#pMsg{font-size:14px;font-weight:600;color:var(--blue2)}
+</style>
+<div class="ov" id="paste" hidden><div class="pn" role="dialog" aria-label="Update a team">
+  <h2>Update a team from PA-Wrestling.com</h2>
+  <ol><li>In Safari, open the team's <b>Roster</b> page (and/or <b>Stats</b> page) on PA-Wrestling.com.</li><li>Tap and hold, choose Select All, then Copy.</li><li>Come back, pick the team, and paste below. Paste the Stats page too to refresh records.</li></ol>
+  <div class="pr"><span class="lab">Team</span><select id="pTeam"></select></div>
+  <textarea id="pText" placeholder="Paste the page here"></textarea>
+  <div id="pMsg"></div>
+  <div class="pr"><button id="pClear">Undo my paste for this team</button><span class="sp"></span><button id="pClose">Cancel</button><button class="pri" id="pSave" >Save</button></div>
+</div></div>
+<textarea id="copyBox" readonly></textarea>
+<p class="foot" id="foot"></p>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const norm=D=>{for(const k in D.teams){D.teams[k].wrestlers=(D.teams[k].wrestlers||[]).map(x=>Array.isArray(x)?{n:x[0],g:x[1]||'',w:String(x[2]||'').match(/\d+/g)?.map(Number)||[],W:+x[3]||0,L:+x[4]||0,T:+x[5]||0}:x)}return D};
+let DATA = norm({"asOf":"Dec 10, 2026 6:00 AM","stamp":"202612100600","teams":{"knoch":{"name":"Knoch","rec":"3-2","wrestlers":[{"n":"Barrionuevo, Maximus","g":"So","w":[189,215],"W":3,"L":2,"T":0},{"n":"Carbungco, Emmett","g":"Jr","w":[139],"W":3,"L":2,"T":0},{"n":"Crowe, Jarrett","g":"Sr","w":[133],"W":3,"L":2,"T":0},{"n":"Foreback, Brody","g":"So","w":[127],"W":2,"L":3,"T":0},{"n":"Gigliotti, Joseph","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Henry, Ryder","g":"Fr","w":[285],"W":4,"L":1,"T":0},{"n":"Jula, Anthony","g":"Sr","w":[152],"W":1,"L":0,"T":0},{"n":"Krepp, Declan","g":"Sr","w":[121],"W":1,"L":2,"T":0},{"n":"Michaux, Domenic","g":"Sr","w":[160,172],"W":2,"L":3,"T":0},{"n":"Montgomery, Blake","g":"So","w":[172,189],"W":3,"L":2,"T":0},{"n":"Neff, Matthew","g":"Jr","w":[215],"W":2,"L":1,"T":0},{"n":"Orris, Keegan","g":"Jr","w":[152,160],"W":4,"L":1,"T":0},{"n":"Ortego, Aiden","g":"Jr","w":[114],"W":3,"L":2,"T":0},{"n":"Pfeifer, Wyatt","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Ross, Paul","g":"Fr","w":[107],"W":4,"L":1,"T":0},{"n":"Seibel, Brawnson","g":"Jr","w":[172],"W":1,"L":0,"T":0},{"n":"Shatlock, James","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Simons, Daniel","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Welsh, Karson","g":"Sr","w":[],"W":0,"L":0,"T":0}]},"hampton":{"name":"Hampton","rec":"","wrestlers":[{"n":"Appollonia, Aydan","g":"Jr","w":[121],"W":3,"L":3,"T":0},{"n":"Barry, Cayden","g":"So","w":[121],"W":3,"L":2,"T":0},{"n":"Bennett, Keagan","g":"Fr","w":[107],"W":0,"L":1,"T":0},{"n":"Bittner, Leum","g":"Jr","w":[145],"W":2,"L":3,"T":0},{"n":"Carroll, Jay","g":"So","w":[139],"W":4,"L":1,"T":0},{"n":"Grejda, Luke","g":"So","w":[215],"W":3,"L":0,"T":0},{"n":"Hollibaugh, Tanner","g":"Fr","w":[133],"W":1,"L":2,"T":0},{"n":"Hunkele, Eli","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Hunkele, Evan","g":"Sr","w":[285],"W":4,"L":1,"T":0},{"n":"Lomb, Ben","g":"Jr","w":[127],"W":4,"L":0,"T":0},{"n":"Matkovich, Tyler","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Millea, Damian","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Ninehouser, Xiah","g":"Jr","w":[172],"W":4,"L":2,"T":0},{"n":"Postler, Brecken","g":"Fr","w":[145],"W":4,"L":1,"T":0},{"n":"Rawlings, Ty","g":"Jr","w":[133],"W":0,"L":2,"T":0},{"n":"Spagnolo, Nino","g":"Jr","w":[160],"W":2,"L":2,"T":0},{"n":"Stover, Adam","g":"Fr","w":[127],"W":4,"L":1,"T":0}]},"highlands":{"name":"Highlands","rec":"","wrestlers":[{"n":"Acre, Aidenn","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Acre, Lindenn","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Alvarenga, Arius","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Anderson, Kaedyn","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Ankney, Jayson","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Ankney, Jesse","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Battocchi, Josh","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Belfield, Eli","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Booker, Dameion","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Brown, Micah","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Dahn, Danny","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Dennis, Ezekial","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Dickson, Levi","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Hall, Benjamin","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Hayden, Michael","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Hudzick, Michael","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Naviglia, Seth","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Nemeth, Everett","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Partlow, Taiyvon","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Rapsinski, Kaleb","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Rovnak, Marcus","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Shareef, Reda","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Tavarez, Bryce","g":"Jr","w":[],"W":0,"L":0,"T":0}]},"burrell":{"name":"Burrell","rec":"","wrestlers":[{"n":"Bole, Landon","g":"Jr","w":[139],"W":0,"L":5,"T":0},{"n":"Burchette, Christian","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Catullo, Benjamin","g":"Sr","w":[172],"W":4,"L":1,"T":0},{"n":"Crawford, Cadyn","g":"Sr","w":[160],"W":4,"L":1,"T":0},{"n":"Jacobs, Tyler","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Jones, Liam","g":"Jr","w":[152],"W":4,"L":2,"T":0},{"n":"Jones, Nisaun","g":"Jr","w":[189],"W":1,"L":4,"T":0},{"n":"Kun, Ayden","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Leet, Hayden","g":"Fr","w":[145],"W":4,"L":2,"T":0},{"n":"Perkins, Antonio","g":"Jr","w":[189],"W":4,"L":1,"T":0},{"n":"Shank, Isaac","g":"So","w":[285],"W":2,"L":3,"T":0},{"n":"Shank, Logan","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Speer, Levi","g":"So","w":[114],"W":0,"L":4,"T":0},{"n":"Tanilli, Braiden","g":"Sr","w":[215],"W":4,"L":2,"T":0},{"n":"Taylor, Jacob","g":"Sr","w":[285],"W":3,"L":2,"T":0},{"n":"Thomas, Carl","g":"So","w":[127],"W":2,"L":2,"T":0},{"n":"Thomas, Carter","g":"Sr","w":[133],"W":5,"L":1,"T":0}]},"slipperyrock":{"name":"Slippery Rock","rec":"0-6","wrestlers":[{"n":"Bromley, Westen","g":"","w":[139],"W":2,"L":4,"T":0},{"n":"Caten, Samuel","g":"Jr","w":[172],"W":4,"L":2,"T":0},{"n":"Corbett, Daniel","g":"So","w":[121],"W":1,"L":5,"T":0},{"n":"Dlugolenski, Wyatt","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Drake, Robert","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Francis, Clayton","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Magill, Kolbie","g":"Jr","w":[189],"W":4,"L":2,"T":0},{"n":"Reich, Camden","g":"So","w":[215],"W":2,"L":4,"T":0},{"n":"Reich, Trenten","g":"Jr","w":[285],"W":4,"L":2,"T":0},{"n":"Rudish, Carter","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Shay, Aden","g":"Sr","w":[160],"W":5,"L":1,"T":0},{"n":"Smith, Kyden","g":"","w":[133],"W":0,"L":1,"T":0},{"n":"Stonebraker, Camden","g":"So","w":[145,152],"W":1,"L":5,"T":0},{"n":"Vittorio, Max","g":"Sr","w":[],"W":0,"L":0,"T":0}]},"valley":{"name":"Valley","rec":"","wrestlers":[{"n":"Avent, Maurico","g":"Jr","w":[152],"W":1,"L":3,"T":0},{"n":"Betts, Juzef","g":"Jr","w":[139],"W":3,"L":1,"T":0},{"n":"Bodycombe, Nolan","g":"Jr","w":[172],"W":1,"L":2,"T":0},{"n":"Bryant, SirJackie","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Dawson, Jeremiah","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Jackson, Brendyn","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Lardin, Keione","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Robinson, Kaden","g":"Sr","w":[160],"W":0,"L":2,"T":0},{"n":"Thomas, Rayne","g":"So","w":[127],"W":1,"L":2,"T":0},{"n":"Thornton, Amir","g":"Jr","w":[139],"W":1,"L":2,"T":0},{"n":"Threatte, Adrian","g":"Fr","w":[189],"W":0,"L":2,"T":0}]},"riverview":{"name":"Riverview","rec":"","wrestlers":[{"n":"Bradley, Donavan","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Davis, Allie","g":"So","w":[139],"W":0,"L":2,"T":0},{"n":"Duong, Tung","g":"So","w":[215],"W":0,"L":2,"T":0},{"n":"Mazzotta, Alayia","g":"So","w":[121],"W":0,"L":2,"T":0},{"n":"Mizak, Cody","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Moses, John","g":"Sr","w":[172],"W":2,"L":2,"T":0},{"n":"Orbich, Owen","g":"Jr","w":[152],"W":1,"L":2,"T":0},{"n":"Radovich, Emma","g":"Jr","w":[139],"W":0,"L":2,"T":0},{"n":"Siburt, Chase","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Steimer, Peter","g":"Jr","w":[139],"W":0,"L":2,"T":0},{"n":"Stiller, Lincoln","g":"Fr","w":[152],"W":4,"L":2,"T":0},{"n":"Wilson-Walls, Jordan","g":"So","w":[160],"W":1,"L":2,"T":0},{"n":"Wylly, Alex","g":"Sr","w":[172],"W":1,"L":2,"T":0}]},"beaverchristian":{"name":"Beaver County Christian","rec":"","wrestlers":[{"n":"Battaglia, Carmine","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Bosch, Jonah","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Bosch, Josiah","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Kennedy, Jeremiah","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"McKinney, Connor","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Rauda, Xavier","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Stroupe, Ezekiel","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Stroupe, Grayson","g":"Sr","w":[],"W":0,"L":0,"T":0}]},"bellefonte":{"name":"Bellefonte","rec":"","wrestlers":[{"n":"Barger, Dalton","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Bowman, Jacob","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Boyer, Adam","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Crawford, Carson","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Fost, Linden","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Gall, Andrew","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Glace, Blake","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Hockenberry, Dylan","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Hockenberry, Luke","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Horn, Jacob","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Jenkins, Jovon","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Kelleher, Finn","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Lucas, Gavin","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Lucas, Rylan","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"McKean, Finnegan","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Park, Quinn","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Pataky, Zachary","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Sampsel, Landis","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Shaffer, Carson","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Sproveri, Lucah","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Vanorden, Jackson","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"West, Loukye","g":"So","w":[],"W":0,"L":0,"T":0}]},"burgettstown":{"name":"Burgettstown","rec":"","wrestlers":[{"n":"Andrews, Chloe","g":"Fr","w":[114],"W":0,"L":2,"T":0},{"n":"Baker, Carter","g":"So","w":[114],"W":3,"L":3,"T":0},{"n":"Bradley, Eva","g":"So","w":[107],"W":0,"L":2,"T":0},{"n":"Branch, Johnathan","g":"Fr","w":[285],"W":1,"L":2,"T":0},{"n":"Foster, Damian","g":"So","w":[145],"W":1,"L":2,"T":0},{"n":"Grant, Nicholas","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Guidday, Aubriella","g":"Fr","w":[121],"W":0,"L":2,"T":0},{"n":"Knott, Jacob","g":"Jr","w":[189],"W":2,"L":2,"T":0},{"n":"Lombardi, Mason","g":"Fr","w":[121],"W":2,"L":2,"T":0},{"n":"May, Ainsleigh","g":"Jr","w":[172],"W":0,"L":2,"T":0},{"n":"Midler, David","g":"So","w":[127],"W":3,"L":2,"T":0},{"n":"Midler, McKinley","g":"Fr","w":[127],"W":0,"L":2,"T":0},{"n":"Presutti, Nixon","g":"Fr","w":[152],"W":0,"L":2,"T":0},{"n":"Prevost, Caleb","g":"So","w":[133],"W":0,"L":2,"T":0},{"n":"Prevost, Jared","g":"Fr","w":[172],"W":0,"L":2,"T":0},{"n":"Pugh, Brendon","g":"Jr","w":[145],"W":3,"L":2,"T":0},{"n":"Rightweiser, Brady","g":"Jr","w":[160],"W":2,"L":2,"T":0},{"n":"Secco, Joe","g":"So","w":[152],"W":1,"L":2,"T":0},{"n":"Secco, Nick","g":"So","w":[133],"W":2,"L":2,"T":0},{"n":"Steele, Mason","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Tkach, Jeremy","g":"So","w":[139],"W":3,"L":2,"T":0}]},"chartiershouston":{"name":"Chartiers-Houston","rec":"","wrestlers":[{"n":"Blankinsop, David","g":"Fr","w":[139],"W":2,"L":2,"T":0},{"n":"Brigich, Jayden","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Chavez, Ricardo","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Clayton, Tyler","g":"Jr","w":[215],"W":1,"L":2,"T":0},{"n":"Dove, John","g":"Jr","w":[114],"W":0,"L":2,"T":0},{"n":"Garove, Peyton","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Gee, Colton","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Humphries, Holdyn","g":"So","w":[107],"W":1,"L":2,"T":0},{"n":"Ingram Jr., Raymond","g":"Fr","w":[121],"W":0,"L":2,"T":0},{"n":"McGarrity, Max","g":"Fr","w":[133],"W":3,"L":2,"T":0},{"n":"Mele, Angelo","g":"Jr","w":[160],"W":2,"L":2,"T":0},{"n":"Motor, Deken","g":"So","w":[107],"W":1,"L":2,"T":0},{"n":"Robinson, Maison","g":"Jr","w":[127],"W":1,"L":2,"T":0},{"n":"Shaw, Cameron","g":"Fr","w":[152],"W":4,"L":2,"T":0},{"n":"Smith, Nicholas","g":"So","w":[152],"W":2,"L":2,"T":0},{"n":"Spadaro, Julian","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Stamm, Kamden","g":"Sr","w":[121],"W":3,"L":2,"T":0},{"n":"Stiles, Leland","g":"Sr","w":[189],"W":0,"L":2,"T":0},{"n":"Swazuk, Ryan","g":"Fr","w":[285],"W":6,"L":2,"T":0},{"n":"Tewell, Caleb","g":"Jr","w":[172],"W":1,"L":2,"T":0}]},"eisenhower":{"name":"Eisenhower","rec":"","wrestlers":[{"n":"Ash, Owen","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Battko, Jacob","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Branstrom, Carsyn","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Coleson, Brantley","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Fedorchuk, Huck","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Gourley, Thayne","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Havers, Collin","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Morrison, Lane","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Myers, Brenton","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Neall, Wyatt","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Salapek, Thomas","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Shafer, Caleb","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Snyder, Aidan","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Spinks, Bryce","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Sullivan, Johnathan","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Walter, Gabriel","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Williams, Mason","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Williams, Ramsey","g":"So","w":[],"W":0,"L":0,"T":0}]},"elizabethforward":{"name":"Elizabeth Forward","rec":"1-0","wrestlers":[{"n":"Boyer, Lucas","g":"Sr","w":[160,172],"W":5,"L":0,"T":0},{"n":"Boyer, Zachary","g":"Jr","w":[152],"W":1,"L":3,"T":0},{"n":"Bubash, Preston","g":"Jr","w":[127],"W":5,"L":0,"T":0},{"n":"Canavan, Mason","g":"So","w":[145],"W":1,"L":2,"T":0},{"n":"Cicci, Dominic","g":"So","w":[121],"W":2,"L":2,"T":0},{"n":"Fink, Mason","g":"Sr","w":[133],"W":0,"L":1,"T":0},{"n":"Fox, Logan","g":"Sr","w":[145],"W":5,"L":3,"T":0},{"n":"Kline, Jackson","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Markum, Bradon","g":"Jr","w":[152,160],"W":3,"L":2,"T":0},{"n":"Scott, Troy","g":"Jr","w":[189],"W":1,"L":0,"T":0},{"n":"Susan, Brady","g":"Jr","w":[172],"W":0,"L":2,"T":0},{"n":"Thompson, Geo","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Thompson, Rocco","g":"So","w":[215],"W":1,"L":0,"T":0},{"n":"Trumpe, Mike","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Valdeserri, Landon","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Ward, Walter","g":"Jr","w":[285],"W":0,"L":1,"T":0},{"n":"Woleslagle, Warren","g":"Jr","w":[114],"W":5,"L":0,"T":0}]},"fortleboeuf":{"name":"Fort LeBoeuf","rec":"","wrestlers":[{"n":"Baney, Macaven","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Bell, Gavyn","g":"Sr","w":[127],"W":3,"L":2,"T":0},{"n":"Bowers, Luke","g":"Jr","w":[139],"W":1,"L":2,"T":0},{"n":"Brown, Doug","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Burbeles, Tristin","g":"Fr","w":[172],"W":1,"L":2,"T":0},{"n":"Button, Jacob","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Caplan, Beckett","g":"Fr","w":[145],"W":3,"L":2,"T":0},{"n":"Church, Denny","g":"So","w":[114],"W":3,"L":2,"T":0},{"n":"Duran, D.J.","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Duran, Dan","g":"Sr","w":[285],"W":4,"L":0,"T":0},{"n":"Friday, Carter","g":"Jr","w":[121],"W":2,"L":3,"T":0},{"n":"Friday, Max","g":"Fr","w":[114],"W":1,"L":2,"T":0},{"n":"Friend, Connor","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Glass, Easton","g":"Jr","w":[215],"W":3,"L":1,"T":0},{"n":"Glass, Mason","g":"Jr","w":[172],"W":3,"L":2,"T":0},{"n":"Griffin, James","g":"Fr","w":[215],"W":4,"L":3,"T":0},{"n":"Kerr, John","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"McNamara, Trevin","g":"So","w":[133],"W":3,"L":3,"T":0},{"n":"Struchen, Aiden","g":"Sr","w":[189],"W":4,"L":0,"T":0},{"n":"Troxall, Hunter","g":"Jr","w":[152],"W":2,"L":2,"T":0},{"n":"Weber, Blake","g":"So","w":[285],"W":1,"L":2,"T":0}]},"indiana":{"name":"Indiana","rec":"","wrestlers":[{"n":"Allshouse, Cash","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Augustine, Carter","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Blystone, Bowen","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Chamberlain, Jackson","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Dietz, Mariusz","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Donatelli, Domenic","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Federspiel, RIley","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Grantz, Rowan","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Hawkins, Darren","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Higgins, Jackson","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Hilliard, Jeremiah","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Juart, Dominic","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Kimmel, Jack","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Ligas, Reed","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Medina, Damian","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Moore, Jason","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Parks, Sean","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Phoebus, Skyler","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Reinard, Nathaniel","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Sears, Lewis","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Sevajian, Connor","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Smierciak, Connor","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Snyder, Brayden","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Spells, Charles","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Stephens, Benjamin","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Turner, Nate","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Walker, Gavin","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Williams, Hunter","g":"Sr","w":[],"W":0,"L":0,"T":0}]},"jeffmorgan":{"name":"Jefferson-Morgan","rec":"1-0","wrestlers":[{"n":"Bastian, Payton","g":"Jr","w":[172],"W":1,"L":0,"T":0},{"n":"Brozak, Levi","g":"So","w":[189],"W":0,"L":2,"T":0},{"n":"Chambers, Colton","g":"Fr","w":[107,114],"W":5,"L":0,"T":0},{"n":"Dulaney, Caleb","g":"Jr","w":[121,127],"W":5,"L":1,"T":0},{"n":"Dulaney, Elijah","g":"So","w":[107],"W":3,"L":2,"T":0},{"n":"Dulaney, James","g":"Sr","w":[139],"W":3,"L":2,"T":0},{"n":"Grandel, Austin","g":"So","w":[114,121],"W":4,"L":2,"T":0},{"n":"Hague, Kaiden","g":"Sr","w":[133],"W":1,"L":2,"T":0},{"n":"Hanning, Brayden","g":"Jr","w":[127,133],"W":5,"L":1,"T":0},{"n":"Humphreys, Colton","g":"Sr","w":[145],"W":4,"L":2,"T":0},{"n":"Lingenfield, E.J.","g":"Jr","w":[152],"W":5,"L":2,"T":0},{"n":"Miller, Tristan","g":"Jr","w":[215],"W":2,"L":2,"T":0},{"n":"Orlandi, Geno","g":"Jr","w":[160],"W":3,"L":3,"T":0},{"n":"Palko, Alek","g":"Jr","w":[172,189],"W":6,"L":0,"T":0},{"n":"Pecjak, Evan","g":"Fr","w":[285],"W":1,"L":2,"T":0},{"n":"Russo, Ryker","g":"So","w":[160],"W":0,"L":2,"T":0}]},"mercer":{"name":"Mercer","rec":"","wrestlers":[]},"ringgold":{"name":"Ringgold","rec":"","wrestlers":[{"n":"Behanna, Brad","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Betancourt, Nico","g":"Sr","w":[133],"W":0,"L":2,"T":0},{"n":"Celento, Vincent","g":"So","w":[172],"W":1,"L":2,"T":0},{"n":"Conroy, Owen","g":"Sr","w":[215],"W":5,"L":2,"T":0},{"n":"Crone, Nygel","g":"So","w":[121],"W":3,"L":2,"T":0},{"n":"Dailey, Aiden","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Daum, Corey","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Galer, Landen","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Grochowski, Josiah","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Groves, Ben","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Haid, Mason","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Jones, Keagan","g":"Jr","w":[189],"W":0,"L":2,"T":0},{"n":"Kirk, Brandon","g":"Jr","w":[145],"W":1,"L":2,"T":0},{"n":"Lowther, Cristian","g":"Sr","w":[172],"W":5,"L":1,"T":0},{"n":"McCartney, Dakota","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Pierce, Eli","g":"Sr","w":[160],"W":1,"L":2,"T":0},{"n":"Polowsky, Dom","g":"Fr","w":[121],"W":0,"L":2,"T":0},{"n":"Rice, Isaiah","g":"Fr","w":[107],"W":1,"L":2,"T":0},{"n":"Salazar-Montoya, Joshua","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Sedar, Eli","g":"Fr","w":[114],"W":1,"L":2,"T":0},{"n":"Shawl, Chaney","g":"Jr","w":[133],"W":3,"L":2,"T":0},{"n":"Smith, Caden","g":"Sr","w":[189],"W":3,"L":3,"T":0},{"n":"Steingrabe, Justin","g":"Sr","w":[160],"W":2,"L":2,"T":0},{"n":"Syrko, Leif","g":"Jr","w":[145],"W":4,"L":1,"T":0},{"n":"Tolliver, Evan","g":"Sr","w":[139],"W":4,"L":1,"T":0},{"n":"Tubio, Tristan","g":"Jr","w":[285],"W":4,"L":2,"T":0},{"n":"Tubio, Troy","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Valangevicia, Luke","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Walsh, Tyler","g":"So","w":[152],"W":1,"L":2,"T":0},{"n":"Williams, J.J.","g":"Fr","w":[152],"W":1,"L":2,"T":0},{"n":"Young, Tristan","g":"Sr","w":[127],"W":1,"L":2,"T":0}]},"sharon":{"name":"Sharon","rec":"0-1","wrestlers":[{"n":"Bing, Shawn","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Dye, Kellen","g":"Sr","w":[160],"W":1,"L":0,"T":0},{"n":"Gabriel, Derrick","g":"Sr","w":[145],"W":5,"L":2,"T":0},{"n":"Garasich, Nate","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Heffron, Aaron","g":"Sr","w":[133],"W":1,"L":3,"T":0},{"n":"Kolsky, Mason","g":"So","w":[121],"W":3,"L":2,"T":0},{"n":"McCoy, Taijh","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Miller, Daniel","g":"Jr","w":[172],"W":0,"L":3,"T":0},{"n":"Moss, Josiah","g":"Jr","w":[152],"W":5,"L":3,"T":0},{"n":"Peagler, Amir","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Perks, Logan","g":"Sr","w":[215],"W":3,"L":3,"T":0},{"n":"Perks, Lucas","g":"So","w":[285],"W":0,"L":3,"T":0},{"n":"Phipps, Carl","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Rowe, Ethan","g":"So","w":[127],"W":0,"L":1,"T":0},{"n":"Waybright, Clayton","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Wilson, Albert","g":"So","w":[285],"W":0,"L":2,"T":0}]},"westshamokin":{"name":"West Shamokin","rec":"","wrestlers":[{"n":"Brown, Braden","g":"Fr","w":[127],"W":0,"L":2,"T":0},{"n":"Buffone, Cruz","g":"So","w":[172],"W":1,"L":2,"T":0},{"n":"Dalessio, Chase","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"Guyett, Bentley","g":"Jr","w":[],"W":0,"L":0,"T":0},{"n":"Harkleroad, Judah","g":"Sr","w":[],"W":0,"L":0,"T":0},{"n":"Hilliard, Micah","g":"Sr","w":[285],"W":1,"L":2,"T":0},{"n":"Kaplon, Ryker","g":"Fr","w":[],"W":0,"L":0,"T":0},{"n":"McKain, Kolton","g":"Jr","w":[133],"W":3,"L":2,"T":0},{"n":"Montgomery, Cameron","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Powers, Bearin","g":"So","w":[],"W":0,"L":0,"T":0},{"n":"Shaffer, Jordan","g":"So","w":[121],"W":0,"L":2,"T":0},{"n":"Sirochman, Brock","g":"So","w":[215],"W":1,"L":2,"T":0},{"n":"Stephens, Wyatt","g":"Sr","w":[145],"W":0,"L":2,"T":0},{"n":"Walker, Bentley","g":"Fr","w":[152],"W":3,"L":2,"T":0},{"n":"Walker, Tucker","g":"Jr","w":[189],"W":2,"L":2,"T":0},{"n":"Ziegler, Aiden","g":"So","w":[],"W":0,"L":0,"T":0}]}},"schedule":[{"ymd":20261205,"date":"Sat Dec 5","label":"Carrick Duals","opps":[],"result":"Went 3-2"},{"ymd":20261209,"date":"Wed Dec 9","label":"vs Hampton","opps":["hampton"]},{"ymd":20261216,"date":"Wed Dec 16","label":"at Highlands \u00b7 7:00","opps":["highlands"]},{"ymd":20270106,"date":"Wed Jan 6","label":"vs Burrell \u00b7 7:00","opps":["burrell"]},{"ymd":20270113,"date":"Wed Jan 13","label":"vs Slippery Rock \u00b7 7:00","opps":["slipperyrock"]},{"ymd":20270120,"date":"Wed Jan 20","label":"Valley Tri-Meet \u00b7 6:00","opps":["valley","riverview"]},{"ymd":20270123,"date":"Sat Jan 23","label":"Sharon Duals","opps":["beaverchristian","bellefonte","burgettstown","chartiershouston","eisenhower","elizabethforward","fortleboeuf","indiana","jeffmorgan","mercer","ringgold","sharon"]},{"ymd":20270205,"date":"Fri Feb 5","label":"at West Shamokin \u00b7 7:00","opps":["westshamokin"]}]});
+const WTS=[107,114,121,127,133,139,145,152,160,172,189,215,285];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pretty=n=>{const p=String(n).split(',');return p.length>1?(p[1].trim()+' '+p[0].trim()):n};
+const today=(()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()})();
+
+function T(s){const base=DATA.teams[s];const o=store.get('ovr:'+s,null);if(o&&(!base||o.stamp>(DATA.stamp||''))){return{...(base||{}),name:(base&&base.name)||o.name||s,wrestlers:o.wrestlers,pasted:o.when}}return base}
+let meetIdx=DATA.schedule.findIndex(m=>m.ymd>=today&&m.opps.length);if(meetIdx<0)meetIdx=DATA.schedule.length-1;
+let oppSlug=null,side='K';
+const store={get(k,d){try{const v=localStorage.getItem('mdl:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('mdl:'+k,JSON.stringify(v))}catch(e){}}};
+const pickMeet=()=>{let i=DATA.schedule.findIndex(m=>m.ymd>=today&&m.opps.length);return i<0?DATA.schedule.length-1:i};
+const blank=()=>({wi:{},out:{},extra:[],pins:{}});
+let S={};
+function load(){const m=DATA.schedule[meetIdx];if(!m.opps.includes(oppSlug))oppSlug=m.opps[0];
+  S.meta=store.get('meta:'+m.ymd,{start:0,allow:0,up:true});
+  S.K=store.get('K:'+m.ymd,blank());S.O=store.get('O:'+m.ymd+':'+oppSlug,blank());}
+function save(){const m=DATA.schedule[meetIdx];store.set('meta:'+m.ymd,S.meta);store.set('K:'+m.ymd,S.K);store.set('O:'+m.ymd+':'+oppSlug,S.O);}
+
+function roster(sd){const slug=sd==='K'?'knoch':oppSlug;const t=T(slug)||{wrestlers:[]};const st=S[sd];
+  return [...t.wrestlers,...st.extra.map(n=>({n,g:'',w:[],W:0,L:0,T:0,x:1}))];}
+function cls(x){const a=+S.meta.allow||0;return WTS.find(c=>x<=c+a)}
+function elig(p,sd){const st=S[sd];if(st.out[p.n])return{list:[],src:''};const x=parseFloat(st.wi[p.n]);
+  if(x>0){const c=cls(x);if(!c)return{list:[],src:'over'};const i=WTS.indexOf(c);const l=[c];if(S.meta.up&&i<12)l.push(WTS[i+1]);return{list:l,src:'wi',x}}
+  return{list:[...p.w].sort((a,b)=>a-b),src:'prev'}}
+const pct=p=>{const g=p.W+p.L+p.T;return g?(p.W+p.T/2)/g:-1};
+function lineup(sd){const R=roster(sd),E=new Map(R.map(p=>[p,elig(p,sd)])),pins=S[sd].pins,used=new Set(),asg={};
+  for(const w of WTS){const n=pins[w];const p=R.find(q=>q.n===n);if(p&&E.get(p).list.includes(w)&&!used.has(p)){asg[w]=p;used.add(p);}}
+  const better=(a,b)=>(E.get(a).src==='wi'?0:1)-(E.get(b).src==='wi'?0:1)||pct(b)-pct(a)||b.W-a.W;
+  const pinned=new Set(Object.keys(asg).map(Number));
+  const order=R.filter(p=>!used.has(p)&&E.get(p).list.length).sort(better);
+  for(const p of order){const seen=new Set();const tryP=q=>{for(const w of E.get(q).list){if(pinned.has(w)||seen.has(w))continue;seen.add(w);const cur=asg[w];if(!cur||tryP(cur)){asg[w]=q;return true}}return false};if(tryP(p))used.add(p);}
+  const where=new Map(Object.entries(asg).map(([w,p])=>[p,+w]));
+  const out={};for(const w of WTS){const main=asg[w];const alts=R.filter(p=>p!==main&&E.get(p).list.includes(w)).sort((a,b)=>(where.has(a)?1:0)-(where.has(b)?1:0)||better(a,b)).slice(0,2);out[w]={main,alts,where,E};}
+  return out}
+
+function recHTML(p){if(p.x)return'<span class="r">new</span>';const r=p.W+'-'+p.L+(p.T?'-'+p.T:'');const c=pct(p);return`<span class="r ${c<0?'':c>=.5?'g':'b'}">${r}</span>`}
+function cand(p,w,sd,kind,info){if(!p)return`<div class="c ${kind} empty">${kind==='main'?'Open / forfeit':''}</div>`;
+  const e=info.E.get(p);let tag='';const pinned=S[sd].pins[w]===p.n&&kind==='main';
+  if(pinned)tag='<span class="tag pin">locked</span>';else if(e.src==='wi')tag=`<span class="tag wi">${e.x}${e.list[0]!==w?' ↑':''}</span>`;
+  const at=kind==='alt'&&info.where.has(p)?`<span class="tag">at ${info.where.get(p)}</span>`:'';
+  return`<button class="c ${kind}" data-sd="${sd}" data-w="${w}" data-n="${esc(p.n)}"><span class="nm">${esc(pretty(p.n))}</span><span class="rt">${at}${tag}${recHTML(p)}</span></button>`}
+
+function render(){const m=DATA.schedule[meetIdx];const opp=T(oppSlug);
+  $('teamRec').innerHTML=T('knoch').rec?('Dual record<b>'+esc(T('knoch').rec)+'</b>'):'';
+  $('meets').innerHTML=DATA.schedule.map((s,i)=>`<button class="meet ${i===meetIdx?'on':''} ${s.ymd<today?'past':''}" data-i="${i}">${esc(s.date)}<small>${esc(s.label)}</small>${s.result?`<small class="res">${esc(s.result)}</small>`:''}</button>`).join('');
+  const multi=m.opps.length>1;$('oppPick').style.display=multi?'flex':'none';
+  $('oppSel').innerHTML=m.opps.map(s=>`<option value="${s}" ${s===oppSlug?'selected':''}>${esc(T(s)?.name||s)}</option>`).join('');
+  $('starts').innerHTML=WTS.map((w,i)=>`<button class="${i===S.meta.start?'on':''}" data-s="${i}" aria-pressed="${i===S.meta.start}">${w}</button>`).join('');
+  $('allow').value=S.meta.allow;$('up').checked=S.meta.up;
+  const on=opp?opp.name:'Opponent';$('oppHead').textContent=on;
+  $('sheetTitle').textContent=(m.ymd<today?'':'')+'vs '+on+(opp&&opp.rec?' ('+opp.rec.replace(/^Record:\s*/,'').replace(/\s*\(.*\)/,'')+')':'');
+  const OR=roster('O'),hasW=OR.some(p=>p.w.length||parseFloat(S.O.wi[p.n])>0);const note=$('oppNote');
+  note.hidden=hasW;if(!hasW)note.innerHTML=OR.length?`${esc(on)} has no weights posted yet. Enter their weigh-ins to fill in their side. <button id="goOpp">Open ${esc(on)} weigh-ins</button>`:`No ${esc(on)} roster is posted yet. Add their wrestlers and weigh-ins. <button id="goOpp">Open ${esc(on)} weigh-ins</button>`;
+  const K=lineup('K'),O=lineup('O');let rows='';
+  for(let i=0;i<13;i++){const w=WTS[(S.meta.start+i)%13];const k=K[w],o=O[w];
+    rows+=`<tr class="${i===0?'first':''}"><td class="m">${i+1}</td><td><div class="slot">${cand(k.main,w,'K','main',k)}${k.alts.map(p=>cand(p,w,'K','alt',k)).join('')}</div></td><td class="w">${w}</td><td><div class="slot">${cand(o.main,w,'O','main',o)}${o.alts.map(p=>cand(p,w,'O','alt',o)).join('')}</div></td></tr>`}
+  $('sheet').innerHTML=rows;renderWL();save();}
+
+function renderWL(){const sd=side,R=roster(sd),st=S[sd];
+  $('tabO').textContent=T(oppSlug)?.name||'Opponent';$('tabK').classList.toggle('on',sd==='K');$('tabO').classList.toggle('on',sd==='O');
+  const n=R.filter(p=>parseFloat(st.wi[p.n])>0).length;$('wiCount').textContent=`${n} of ${R.length} weighed in`;
+  $('wl').innerHTML=R.length?R.map(p=>{const e=elig(p,sd);const c=e.src==='over'?'<div class="cls over">over 285</div>':`<div class="cls">${e.src==='wi'?e.list[0]:'—'}</div>`;
+    return`<li class="wr ${st.out[p.n]?'out':''}"><div class="who"><b>${esc(pretty(p.n))}</b><span>${esc(p.g)}${p.g?' · ':''}${p.x?'added':(p.W+'-'+p.L+(p.T?'-'+p.T:''))}${p.w.length?' · wrestled '+p.w.join(', '):''}</span></div><input inputmode="decimal" enterkeyhint="next" aria-label="Weigh-in for ${esc(pretty(p.n))}" data-n="${esc(p.n)}" value="${esc(st.wi[p.n]||'')}" placeholder="lbs">${c}<button class="ob ${st.out[p.n]?'on':''}" data-out="${esc(p.n)}" aria-pressed="${!!st.out[p.n]}">Out</button></li>`}).join(''):'<li class="hint">No roster found for this team yet. Add wrestlers below.</li>';}
+
+function refreshSheetOnly(){const s=$('wl').querySelector('input:focus');const k=s&&s.dataset.n;render();if(k){const el=[...$('wl').querySelectorAll('input')].find(i=>i.dataset.n===k);if(el){el.focus();const v=el.value;el.setSelectionRange(v.length,v.length)}}}
+
+$('meets').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;if(!DATA.schedule[i].opps.length){toast('No opponent data for that event');return}meetIdx=i;oppSlug=null;load();render();});
+$('oppSel').addEventListener('change',e=>{oppSlug=e.target.value;S.O=store.get('O:'+DATA.schedule[meetIdx].ymd+':'+oppSlug,blank());render();});
+$('starts').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;S.meta.start=+b.dataset.s;render();});
+$('allow').addEventListener('change',e=>{S.meta.allow=+e.target.value;render();});
+$('up').addEventListener('change',e=>{S.meta.up=e.target.checked;render();});
+$('sheet').addEventListener('click',e=>{const b=e.target.closest('button.c');if(!b)return;const st=S[b.dataset.sd],w=b.dataset.w,n=b.dataset.n;
+  if(st.pins[w]===n){delete st.pins[w];toast('Unlocked')}else{for(const k in st.pins)if(st.pins[k]===n)delete st.pins[k];st.pins[w]=n;toast(pretty(n)+' locked at '+w)}render();});
+$('reset').addEventListener('click',()=>{S.K.pins={};S.O.pins={};render();toast('Locks cleared')});
+$('oppNote').addEventListener('click',e=>{if(e.target.id==='goOpp'){side='O';renderWL();$('tabO').scrollIntoView({behavior:'smooth',block:'start'})}});
+$('tabK').addEventListener('click',()=>{side='K';renderWL()});$('tabO').addEventListener('click',()=>{side='O';renderWL()});
+$('wl').addEventListener('input',e=>{const i=e.target.closest('input[data-n]');if(!i)return;const v=i.value.replace(/[^\d.]/g,'');if(v)S[side].wi[i.dataset.n]=v;else delete S[side].wi[i.dataset.n];clearTimeout(window._t);window._t=setTimeout(refreshSheetOnly,350);});
+$('wl').addEventListener('keydown',e=>{if(e.key==='Enter'){const ins=[...$('wl').querySelectorAll('input')];const j=ins.indexOf(e.target);if(j>-1&&ins[j+1]){e.preventDefault();ins[j+1].focus()}}});
+$('wl').addEventListener('click',e=>{const b=e.target.closest('[data-out]');if(!b)return;const n=b.dataset.out;if(S[side].out[n])delete S[side].out[n];else S[side].out[n]=1;render();});
+$('addBtn').addEventListener('click',()=>{const n=$('addName').value.trim();if(!n)return;if(!roster(side).some(p=>p.n===n))S[side].extra.push(n);$('addName').value='';render();});
+$('copy').addEventListener('click',async()=>{const m=DATA.schedule[meetIdx],K=lineup('K'),O=lineup('O');const on=T(oppSlug)?.name||'Opponent';
+  let t=`Knoch vs ${on} — ${m.date}\nMatch  Wt   Knoch                    ${on}\n`;
+  for(let i=0;i<13;i++){const w=WTS[(S.meta.start+i)%13];const k=K[w].main,o=O[w].main;t+=`${String(i+1).padStart(2)}    ${String(w).padEnd(4)} ${(k?pretty(k.n)+' ('+k.W+'-'+k.L+')':'OPEN').padEnd(24)} ${o?pretty(o.n)+' ('+o.W+'-'+o.L+')':'OPEN'}\n`}
+  try{await navigator.clipboard.writeText(t);toast('Lineup copied')}catch(err){const b=$('copyBox');b.style.display='block';b.value=t;b.focus();b.select();toast('Select and copy the text below')}});
+function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1600)}
+function foot(){$('foot').innerHTML=`Schedule, rosters, weights wrestled and records from <a href="https://www.pa-wrestling.com/hs/teams/knoch/schedule.htm">PA-Wrestling.com</a>, updated ${esc(DATA.asOf)}. Weigh-ins, locks and settings are saved on this iPad for each meet.`;$('upd').textContent='Data: '+DATA.asOf}
+foot();
+load();render();
+fetch('data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.schedule||!j.teams||!(j.stamp>(DATA.stamp||'')))return;const keep=DATA.schedule[meetIdx]?.ymd;DATA=norm(j);let i=DATA.schedule.findIndex(m=>m.ymd===keep&&m.opps.length);meetIdx=i<0?pickMeet():i;oppSlug=oppSlug&&DATA.schedule[meetIdx].opps.includes(oppSlug)?oppSlug:null;load();render();foot();}).catch(()=>{});
+
+// ---- paste to refresh ----
+const GR='(?:(?:Fr|So|Jr|Sr|8th|7th) )?';const NM="([A-Z][\\w'’.\\-]*(?: [A-Z][\\w'’.\\-]*)?, [A-Z][\\w'’.\\-]*)";
+function parsePaste(txt){const t=' '+txt.replace(/\u00a0/g,' ').replace(/\s+/g,' ')+' ';const ros=[],st={};let m;
+  const gr=new RegExp('(?:^| )(Fr|So|Jr|Sr|8th|7th)? ?'+NM+' (M|F)((?: \\d{3},?)*)(?= )','g');
+  while((m=gr.exec(t)))ros.push({g:m[1]||'',n:m[2],w:(m[4].match(/\d{3}/g)||[]).map(Number)});
+  const sr=new RegExp(GR+NM+' (\\d+) (\\d+) (\\d+) (\\d?\\.\\d{3}|-)','g');
+  while((m=sr.exec(t)))st[m[1]]=[+m[2],+m[3],+m[4]];
+  return{ros,st}}
+function mergePaste(slug,p){const cur=(T(slug)||{wrestlers:[]}).wrestlers.map(x=>({...x}));let list;
+  if(p.ros.length){list=p.ros.map(r=>{const o=cur.find(x=>x.n===r.n)||{W:0,L:0,T:0};return{n:r.n,g:r.g||o.g||'',w:r.w.length?r.w:(o.w||[]),W:o.W,L:o.L,T:o.T}})}else list=cur;
+  for(const n in p.st){let x=list.find(y=>y.n===n);if(!x){x={n,g:'',w:[]};list.push(x)}[x.W,x.L,x.T]=p.st[n]}
+  return list}
+function openPaste(){const m=DATA.schedule[meetIdx];const opts=['knoch',...m.opps];$('pTeam').innerHTML=opts.map(s=>`<option value="${s}" ${s===(side==='O'?oppSlug:'knoch')?'selected':''}>${esc(T(s)?.name||s)}</option>`).join('');$('pText').value='';$('pMsg').textContent='';$('paste').hidden=false;$('pText').focus()}
+$('pasteBtn').addEventListener('click',openPaste);
+$('pClose').addEventListener('click',()=>{$('paste').hidden=true});
+$('pText').addEventListener('input',()=>{const p=parsePaste($('pText').value);$('pMsg').textContent=p.ros.length||Object.keys(p.st).length?`Found ${p.ros.length} roster rows and ${Object.keys(p.st).length} records.`:'Nothing recognized yet.'});
+$('pSave').addEventListener('click',()=>{const s=$('pTeam').value,p=parsePaste($('pText').value);if(!p.ros.length&&!Object.keys(p.st).length){$('pMsg').textContent='Nothing recognized. Copy the whole Roster or Stats page and paste again.';return}
+  const d=new Date(),pad=n=>String(n).padStart(2,'0');const stamp=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes());
+  store.set('ovr:'+s,{stamp,when:d.toLocaleString(),name:T(s)?.name||s,wrestlers:mergePaste(s,p)});$('paste').hidden=true;render();toast((T(s)?.name||s)+' updated')});
+$('pClear').addEventListener('click',()=>{const s=$('pTeam').value;try{localStorage.removeItem('mdl:ovr:'+s)}catch(e){}$('paste').hidden=true;render();toast('Back to published data')});
+}
+</script>
+</body>
+</html>
