@@ -1,0 +1,47 @@
+name: Refresh lineup data
+
+on:
+  schedule:
+    # 18:43 UTC = 1:43 PM Eastern (EST). The script itself only scrapes
+    # when Knoch has a dual meet tomorrow.
+    - cron: "43 18 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Refresh now even if there is no meet tomorrow"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install jsdom
+        run: npm install --no-save --no-audit --no-fund jsdom@24
+      - name: Scrape PA-Wrestling.com
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '1' || '0' }}
+        run: node scripts/refresh.mjs
+      - name: Commit data.json if it changed
+        run: |
+          if [ -n "$(git status --porcelain data.json)" ]; then
+            git config user.name "lineup-refresh-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add data.json
+            git commit -m "Refresh lineup data"
+            git push
+          else
+            echo "No changes."
+          fi
