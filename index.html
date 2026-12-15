@@ -163,14 +163,24 @@ table.sheet{width:100%;border-collapse:collapse;table-layout:fixed}
 .pr{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .pr .sp{flex:1}
 #pMsg{font-size:14px;font-weight:600;color:var(--blue2)}
+.share{border-top:3px solid var(--gold);padding-top:12px;display:grid;gap:8px}
+.share h3{margin:0;font:700 18px 'Zilla Slab',Rockwell,Georgia,serif;color:var(--blue2)}
+.share p{margin:0;font-size:14.5px}
+.share a{color:var(--blue2)}
 </style>
 <div class="ov" id="paste" hidden><div class="pn" role="dialog" aria-label="Update a team">
   <h2>Update a team from PA-Wrestling.com</h2>
-  <ol><li>In Safari, open the team's <b>Roster</b> page (and/or <b>Stats</b> page) on PA-Wrestling.com.</li><li>Tap and hold, choose Select All, then Copy.</li><li>Come back, pick the team, and paste below. Paste the Stats page too to refresh records.</li></ol>
+  <ol><li>Open the team's <b>Roster</b> page, and its <b>Stats</b> page for records, on PA-Wrestling.com.</li><li>Select everything and copy it (PC: Ctrl+A, then Ctrl+C; iPad: tap and hold, Select All, Copy).</li><li>Come back, pick the team, paste below and click <b>Save</b>. Then do the Stats page the same way.</li></ol>
   <div class="pr"><span class="lab">Team</span><select id="pTeam"></select></div>
   <textarea id="pText" placeholder="Paste the page here"></textarea>
   <div id="pMsg"></div>
-  <div class="pr"><button id="pClear">Undo my paste for this team</button><span class="sp"></span><button id="pClose">Cancel</button><button class="pri" id="pSave" >Save</button></div>
+  <div class="pr"><button id="pClear">Undo my paste for this team</button><span class="sp"></span><button id="pClose">Close</button><button class="pri" id="pSave" >Save</button></div>
+  <div class="share">
+    <h3>Share with all coaches</h3>
+    <p id="shareInfo"></p>
+    <button class="pri" id="pExport">Save data.json for all coaches</button>
+    <ol><li>Saving downloads a file named <b>data.json</b>.</li><li>Open <a href="https://github.com/Devgav694/knoch-mdl-7k3q/upload/main">github.com/Devgav694/knoch-mdl-7k3q/upload/main</a>, drag data.json in, and click <b>Commit changes</b>.</li><li>Every coach's app picks up the new data within a few minutes (reopen the app).</li></ol>
+  </div>
 </div></div>
 <textarea id="copyBox" readonly></textarea>
 <p class="foot" id="foot"></p>
@@ -282,13 +292,22 @@ function mergePaste(slug,p){const cur=(T(slug)||{wrestlers:[]}).wrestlers.map(x=
   if(p.ros.length){list=p.ros.map(r=>{const o=cur.find(x=>x.n===r.n)||{W:0,L:0,T:0};return{n:r.n,g:r.g||o.g||'',w:r.w.length?r.w:(o.w||[]),W:o.W,L:o.L,T:o.T}})}else list=cur;
   for(const n in p.st){let x=list.find(y=>y.n===n);if(!x){x={n,g:'',w:[]};list.push(x)}[x.W,x.L,x.T]=p.st[n]}
   return list}
-function openPaste(){const m=DATA.schedule[meetIdx];const opts=['knoch',...m.opps];$('pTeam').innerHTML=opts.map(s=>`<option value="${s}" ${s===(side==='O'?oppSlug:'knoch')?'selected':''}>${esc(T(s)?.name||s)}</option>`).join('');$('pText').value='';$('pMsg').textContent='';$('paste').hidden=false;$('pText').focus()}
+function pastedTeams(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('mdl:ovr:')){const s=k.slice(8);const o=store.get('ovr:'+s,null);if(o&&o.stamp>(DATA.stamp||''))out.push(T(s)?.name||s)}}}catch(e){}return out}
+function shareInfo(){const p=pastedTeams();$('shareInfo').textContent=p.length?('Updated on this device and not yet shared: '+p.join(', ')+'.'):'Nothing updated on this device yet. Paste and Save a team above first.'}
+function exportData(){const d=new Date(),pad=n=>String(n).padStart(2,'0'),MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];const h=d.getHours();
+  const slugs=new Set([...Object.keys(DATA.teams),...DATA.schedule.flatMap(m=>m.opps)]);const teams={};
+  for(const s of slugs){const t=T(s);if(!t)continue;teams[s]={name:t.name||s,rec:t.rec||'',wrestlers:(t.wrestlers||[]).map(x=>[x.n,x.g||'',(x.w||[]).join(' '),x.W||0,x.L||0,x.T||0])}}
+  const out={asOf:`${MN[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${(h%12)||12}:${pad(d.getMinutes())} ${h>=12?'PM':'AM'}`,stamp:`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}${pad(h)}${pad(d.getMinutes())}`,teams,schedule:DATA.schedule};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='data.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  toast('data.json saved. Now upload it to GitHub.')}
+function openPaste(){shareInfo();const m=DATA.schedule[meetIdx];const opts=['knoch',...m.opps];$('pTeam').innerHTML=opts.map(s=>`<option value="${s}" ${s===(side==='O'?oppSlug:'knoch')?'selected':''}>${esc(T(s)?.name||s)}</option>`).join('');$('pText').value='';$('pMsg').textContent='';$('paste').hidden=false;$('pText').focus()}
 $('pasteBtn').addEventListener('click',openPaste);
 $('pClose').addEventListener('click',()=>{$('paste').hidden=true});
+$('pExport').addEventListener('click',exportData);
 $('pText').addEventListener('input',()=>{const p=parsePaste($('pText').value);$('pMsg').textContent=p.ros.length||Object.keys(p.st).length?`Found ${p.ros.length} roster rows and ${Object.keys(p.st).length} records.`:'Nothing recognized yet.'});
 $('pSave').addEventListener('click',()=>{const s=$('pTeam').value,p=parsePaste($('pText').value);if(!p.ros.length&&!Object.keys(p.st).length){$('pMsg').textContent='Nothing recognized. Copy the whole Roster or Stats page and paste again.';return}
   const d=new Date(),pad=n=>String(n).padStart(2,'0');const stamp=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes());
-  store.set('ovr:'+s,{stamp,when:d.toLocaleString(),name:T(s)?.name||s,wrestlers:mergePaste(s,p)});$('paste').hidden=true;render();toast((T(s)?.name||s)+' updated')});
+  store.set('ovr:'+s,{stamp,when:d.toLocaleString(),name:T(s)?.name||s,wrestlers:mergePaste(s,p)});$('pText').value='';$('pMsg').textContent=(T(s)?.name||s)+' saved. Paste the next page, or share with all coaches below.';render();shareInfo();toast((T(s)?.name||s)+' updated')});
 $('pClear').addEventListener('click',()=>{const s=$('pTeam').value;try{localStorage.removeItem('mdl:ovr:'+s)}catch(e){}$('paste').hidden=true;render();toast('Back to published data')});
 }
 </script>
