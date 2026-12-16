@@ -170,7 +170,7 @@ table.sheet{width:100%;border-collapse:collapse;table-layout:fixed}
 </style>
 <div class="ov" id="paste" hidden><div class="pn" role="dialog" aria-label="Update a team">
   <h2>Update a team from PA-Wrestling.com</h2>
-  <ol><li>Open the team's <b>Roster</b> page, and its <b>Stats</b> page for records, on PA-Wrestling.com.</li><li>Select everything and copy it (PC: Ctrl+A, then Ctrl+C; iPad: tap and hold, Select All, Copy).</li><li>Come back, pick the team, paste below and click <b>Save</b>. Then do the Stats page the same way.</li></ol>
+  <ol><li>Open the team's <b>Roster</b> page on PA-Wrestling.com. Its <b>Stats</b> page updates wrestler records, and its <b>Schedule</b> page updates the team record (for Knoch, also results and new meets).</li><li>Select everything and copy it (PC: Ctrl+A, then Ctrl+C; iPad: tap and hold, Select All, Copy).</li><li>Come back, pick the team, paste below and click <b>Save</b>. Then do the Stats and Schedule pages the same way.</li></ol>
   <div class="pr"><span class="lab">Team</span><select id="pTeam"></select></div>
   <textarea id="pText" placeholder="Paste the page here"></textarea>
   <div id="pMsg"></div>
@@ -196,7 +196,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pretty=n=>{const p=String(n).split(',');return p.length>1?(p[1].trim()+' '+p[0].trim()):n};
 const today=(()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()})();
 
-function T(s){const base=DATA.teams[s];const o=store.get('ovr:'+s,null);if(o&&(!base||o.stamp>(DATA.stamp||''))){return{...(base||{}),name:(base&&base.name)||o.name||s,wrestlers:o.wrestlers,pasted:o.when}}return base}
+function T(s){const base=DATA.teams[s];const o=store.get('ovr:'+s,null);if(o&&(!base||o.stamp>(DATA.stamp||''))){return{...(base||{}),name:(base&&base.name)||o.name||s,rec:(o.rec!==undefined&&o.rec!==null)?o.rec:((base&&base.rec)||''),wrestlers:o.wrestlers||((base&&base.wrestlers)||[]),pasted:o.when}}return base}
 let meetIdx=DATA.schedule.findIndex(m=>m.ymd>=today&&m.opps.length);if(meetIdx<0)meetIdx=DATA.schedule.length-1;
 let oppSlug=null,side='K';
 const store={get(k,d){try{const v=localStorage.getItem('mdl:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('mdl:'+k,JSON.stringify(v))}catch(e){}}};
@@ -277,22 +277,50 @@ $('copy').addEventListener('click',async()=>{const m=DATA.schedule[meetIdx],K=li
 function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1600)}
 function foot(){$('foot').innerHTML=`Schedule, rosters, weights wrestled and records from <a href="https://www.pa-wrestling.com/hs/teams/knoch/schedule.htm">PA-Wrestling.com</a>, updated ${esc(DATA.asOf)}. Weigh-ins, locks and settings are saved on this iPad for each meet.`;$('upd').textContent='Data: '+DATA.asOf}
 foot();
-load();render();
-fetch('data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.schedule||!j.teams||!(j.stamp>(DATA.stamp||'')))return;const keep=DATA.schedule[meetIdx]?.ymd;DATA=norm(j);let i=DATA.schedule.findIndex(m=>m.ymd===keep&&m.opps.length);meetIdx=i<0?pickMeet():i;oppSlug=oppSlug&&DATA.schedule[meetIdx].opps.includes(oppSlug)?oppSlug:null;load();render();foot();}).catch(()=>{});
+applySched();load();render();
+fetch('data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.schedule||!j.teams||!(j.stamp>(DATA.stamp||'')))return;const keep=DATA.schedule[meetIdx]?.ymd;DATA=norm(j);applySched();let i=DATA.schedule.findIndex(m=>m.ymd===keep&&m.opps.length);meetIdx=i<0?pickMeet():i;oppSlug=oppSlug&&DATA.schedule[meetIdx].opps.includes(oppSlug)?oppSlug:null;load();render();foot();}).catch(()=>{});
 
 // ---- paste to refresh ----
 const GR='(?:(?:Fr|So|Jr|Sr|8th|7th) )?';const NM="([A-Z][\\w'’.\\-]*(?: [A-Z][\\w'’.\\-]*)?, [A-Z][\\w'’.\\-]*)";
+function applySched(){const o=store.get('ovrSched',null);if(!o||!(o.stamp>(DATA.stamp||'')))return;DATA.schedule=o.schedule;for(const s in (o.newTeams||{}))if(!DATA.teams[s])DATA.teams[s]={name:o.newTeams[s],rec:'',wrestlers:[]}}
+const MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function parseSched(raw){const t=raw.replace(/ /g,' ');const now=new Date();const sy=now.getMonth()>=6?now.getFullYear():now.getFullYear()-1;
+  const DR=/(?<![A-Za-z])(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\.?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})(?!\d)/g;const ms=[];let m;while((m=DR.exec(t)))ms.push({i:m.index,e:DR.lastIndex,dow:m[1],mon:m[2],d:+m[3]});
+  const ev=[];let skipNext=false;
+  for(let k=0;k<ms.length;k++){const a=ms[k];const body=t.slice(a.e,k+1<ms.length?ms[k+1].i:t.length);
+    if(skipNext){skipNext=false;continue}
+    if(!body.trim()){skipNext=true;continue}            // multi-day event: next date belongs to the same tournament
+    const first=(body.split(/[\t\n]/).map(x=>x.trim()).find(Boolean)||'');
+    if(/tournament|classic|invitational|champ|section|regional|district|tourney|holiday|memorial|\bPS\b/i.test(first))continue;
+    const mo=MONS.indexOf(a.mon)+1;const ymd=(mo>=7?sy:sy+1)*10000+mo*100+a.d;
+    const tm=(body.match(/(\d{1,2}:\d{2})\s*[ap]m/i)||[])[1]||'';
+    const parts=body.split(/\bvs\.\s+/);
+    if(parts.length>1||/duals|tri-meet|quad|dual meet/i.test(first)){let w=0,l=0;for(const p of parts.slice(1)){const r=p.match(/\b([WLT])\s*(\d+)-(\d+)/);if(r){if(r[1]==='W')w++;else if(r[1]==='L')l++}}
+      ev.push({ymd,dow:a.dow,mon:a.mon,d:a.d,multi:true,label:first.replace(/\s+P$/,'').trim(),result:(w+l)?`Went ${w}-${l}`:''});continue}
+    const r=body.match(/\b([WLT])\s*(\d+)-(\d+)/);
+    const away=/^at\s+/i.test(first);const name=first.replace(/^(at|vs\.?)\s+/i,'').split(/\s*\bL(?=\s*\d)|\s+[LP]\b|\s*\d{1,2}:\d{2}|\s*TBA|\s+[WLT]\s*\d+-\d+/)[0].trim();
+    if(name)ev.push({ymd,dow:a.dow,mon:a.mon,d:a.d,multi:false,name,away,tm,result:r?`${r[1]} ${r[2]}-${r[3]}`:''});}
+  return ev}
+function mergeSched(ev){const sch=DATA.schedule.map(x=>({...x,opps:[...x.opps]}));const newTeams={};let upd=0,add=0;const skipped=[];
+  for(const e of ev){const ex=sch.find(x=>x.ymd===e.ymd);
+    if(ex){if(e.result&&ex.result!==e.result){ex.result=e.result;upd++}continue}
+    if(e.multi){skipped.push(e.label);continue}
+    let slug=Object.keys(DATA.teams).find(s=>(DATA.teams[s].name||'').toLowerCase()===e.name.toLowerCase());
+    if(!slug){slug=e.name.toLowerCase().replace(/[^a-z0-9]/g,'');newTeams[slug]=e.name}
+    sch.push({ymd:e.ymd,date:`${e.dow} ${e.mon} ${e.d}`,label:(e.away?'at ':'vs ')+e.name+(e.tm?' · '+e.tm:''),opps:[slug],...(e.result?{result:e.result}:{})});add++}
+  sch.sort((a,b)=>a.ymd-b.ymd);return{sch,newTeams,upd,add,skipped}}
 function parsePaste(txt){const t=' '+txt.replace(/\u00a0/g,' ').replace(/\s+/g,' ')+' ';const ros=[],st={};let m;
   const gr=new RegExp('(?:^| )(Fr|So|Jr|Sr|8th|7th)? ?'+NM+' (M|F)((?: \\d{3},?)*)(?= )','g');
   while((m=gr.exec(t)))ros.push({g:m[1]||'',n:m[2],w:(m[4].match(/\d{3}/g)||[]).map(Number)});
   const sr=new RegExp(GR+NM+' (\\d+) (\\d+) (\\d+) (\\d?\\.\\d{3}|-)','g');
   while((m=sr.exec(t)))st[m[1]]=[+m[2],+m[3],+m[4]];
-  return{ros,st}}
+  const rm=t.match(/Record:\s*(\d+)-(\d+)(?:-(\d+))?/);const rec=rm?((rm[1]==='0'&&rm[2]==='0')?'':rm[1]+'-'+rm[2]+(rm[3]&&rm[3]!=='0'?'-'+rm[3]:'')):null;
+  return{ros,st,rec,ev:rm?parseSched(txt):[]}}
 function mergePaste(slug,p){const cur=(T(slug)||{wrestlers:[]}).wrestlers.map(x=>({...x}));let list;
   if(p.ros.length){list=p.ros.map(r=>{const o=cur.find(x=>x.n===r.n)||{W:0,L:0,T:0};return{n:r.n,g:r.g||o.g||'',w:r.w.length?r.w:(o.w||[]),W:o.W,L:o.L,T:o.T}})}else list=cur;
   for(const n in p.st){let x=list.find(y=>y.n===n);if(!x){x={n,g:'',w:[]};list.push(x)}[x.W,x.L,x.T]=p.st[n]}
   return list}
-function pastedTeams(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('mdl:ovr:')){const s=k.slice(8);const o=store.get('ovr:'+s,null);if(o&&o.stamp>(DATA.stamp||''))out.push(T(s)?.name||s)}}}catch(e){}return out}
+function pastedTeams(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('mdl:ovr:')){const s=k.slice(8);const o=store.get('ovr:'+s,null);if(o&&o.stamp>(DATA.stamp||''))out.push(T(s)?.name||s)}}}catch(e){}const so=store.get('ovrSched',null);if(so&&so.stamp>(DATA.stamp||''))out.push('Knoch schedule & results');return out}
 function shareInfo(){const p=pastedTeams();$('shareInfo').textContent=p.length?('Updated on this device and not yet shared: '+p.join(', ')+'.'):'Nothing updated on this device yet. Paste and Save a team above first.'}
 function exportData(){const d=new Date(),pad=n=>String(n).padStart(2,'0'),MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];const h=d.getHours();
   const slugs=new Set([...Object.keys(DATA.teams),...DATA.schedule.flatMap(m=>m.opps)]);const teams={};
@@ -304,10 +332,12 @@ function openPaste(){shareInfo();const m=DATA.schedule[meetIdx];const opts=['kno
 $('pasteBtn').addEventListener('click',openPaste);
 $('pClose').addEventListener('click',()=>{$('paste').hidden=true});
 $('pExport').addEventListener('click',exportData);
-$('pText').addEventListener('input',()=>{const p=parsePaste($('pText').value);$('pMsg').textContent=p.ros.length||Object.keys(p.st).length?`Found ${p.ros.length} roster rows and ${Object.keys(p.st).length} records.`:'Nothing recognized yet.'});
-$('pSave').addEventListener('click',()=>{const s=$('pTeam').value,p=parsePaste($('pText').value);if(!p.ros.length&&!Object.keys(p.st).length){$('pMsg').textContent='Nothing recognized. Copy the whole Roster or Stats page and paste again.';return}
+$('pText').addEventListener('input',()=>{const p=parsePaste($('pText').value);const bits=[];if(p.ros.length)bits.push(p.ros.length+' roster rows');if(Object.keys(p.st).length)bits.push(Object.keys(p.st).length+' wrestler records');if(p.rec!==null)bits.push('team record '+(p.rec||'0-0'));if(p.ev.length&&$('pTeam').value==='knoch')bits.push(p.ev.length+' schedule entries');$('pMsg').textContent=bits.length?'Found '+bits.join(', ')+'.':'Nothing recognized yet.'});
+$('pSave').addEventListener('click',()=>{const s=$('pTeam').value,p=parsePaste($('pText').value);if(!p.ros.length&&!Object.keys(p.st).length&&p.rec===null){$('pMsg').textContent='Nothing recognized. Copy the whole Roster, Stats or Schedule page and paste again.';return}
   const d=new Date(),pad=n=>String(n).padStart(2,'0');const stamp=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes());
-  store.set('ovr:'+s,{stamp,when:d.toLocaleString(),name:T(s)?.name||s,wrestlers:mergePaste(s,p)});$('pText').value='';$('pMsg').textContent=(T(s)?.name||s)+' saved. Paste the next page, or share with all coaches below.';render();shareInfo();toast((T(s)?.name||s)+' updated')});
+  const prev=store.get('ovr:'+s,null);store.set('ovr:'+s,{stamp,when:d.toLocaleString(),name:T(s)?.name||s,rec:p.rec!==null?p.rec:(T(s)?.rec||''),wrestlers:mergePaste(s,p)});
+  let extra='';if(s==='knoch'&&p.ev.length){const r=mergeSched(p.ev);const old=store.get('ovrSched',null);store.set('ovrSched',{stamp,schedule:r.sch,newTeams:{...((old&&old.stamp>(DATA.stamp||''))?old.newTeams:{}),...r.newTeams}});applySched();extra=` Schedule: ${r.upd} result${r.upd===1?'':'s'} updated, ${r.add} new meet${r.add===1?'':'s'} added.`+(Object.keys(r.newTeams).length?' New opponent: paste their Roster and Stats pages too.':'')+(r.skipped.length?' Ask Claude to add: '+r.skipped.join(', ')+'.':'')}
+  $('pText').value='';$('pMsg').textContent=(T(s)?.name||s)+' saved.'+(p.rec!==null?' Record '+(p.rec||'0-0')+'.':'')+extra+' Paste the next page, or share with all coaches below.';render();shareInfo();toast((T(s)?.name||s)+' updated')});
 $('pClear').addEventListener('click',()=>{const s=$('pTeam').value;try{localStorage.removeItem('mdl:ovr:'+s)}catch(e){}$('paste').hidden=true;render();toast('Back to published data')});
 }
 </script>
