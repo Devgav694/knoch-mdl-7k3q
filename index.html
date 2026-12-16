@@ -73,7 +73,7 @@ select{min-height:44px;border-radius:10px;border:1px solid var(--line);backgroun
   <div class="grp"><span class="lab">Start at</span><div class="starts" id="starts"></div></div>
   <div class="grp"><span class="lab">Allowance</span><select id="allow"><option value="0">None</option><option value="1">+1 lb</option><option value="2">+2 lb</option><option value="3">+3 lb</option></select></div>
   <label class="tog"><input type="checkbox" id="up" checked> Can bump up one weight</label>
-  <div class="act"><span class="lab" id="upd"></span><button id="pasteBtn">Update a team</button><button id="reset">Reset lineup</button><button class="pri" id="copy">Copy lineup</button></div>
+  <div class="act"><span class="lab" id="upd"></span><button id="shareBtn">Share lineup</button><button id="pasteBtn">Update a team</button><button id="reset">Reset lineup</button><button class="pri" id="copy">Copy lineup</button></div>
 </div>
 
 <style>
@@ -183,6 +183,24 @@ table.sheet{width:100%;border-collapse:collapse;table-layout:fixed}
     <ol><li>Saving downloads a file named <b>data.json</b>.</li><li>Open <a href="https://github.com/Devgav694/knoch-mdl-7k3q/upload/main">github.com/Devgav694/knoch-mdl-7k3q/upload/main</a>, drag data.json in, and click <b>Commit changes</b>.</li><li>Every coach's app picks up the new data within a few minutes (reopen the app).</li></ol>
   </div>
 </div></div>
+<div class="ov" id="share" hidden><div class="pn" role="dialog" aria-label="Share lineup">
+  <h2>Share lineup</h2>
+  <p style="margin:0" id="shWhat"></p>
+  <div class="pr"><button class="pri" id="shSend">Send link to coaches</button><button id="shCopy">Copy link</button></div>
+  <p id="shMsg" style="margin:0;font-weight:600;color:var(--blue2)"></p>
+  <div class="share">
+    <h3>Got a link from another coach?</h3>
+    <p>Links open in Safari. If you use the Home Screen app, press and hold the link in Messages, choose <b>Copy Link</b>, then paste it here:</p>
+    <input id="shIn" placeholder="Paste the lineup link here" autocomplete="off" style="min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);padding:0 10px;font-size:16px;width:100%">
+    <div class="pr"><span class="sp"></span><button id="shClose">Close</button><button class="pri" id="shLoad">Load lineup</button></div>
+  </div>
+</div></div>
+<div class="ov" id="imp" hidden><div class="pn" role="dialog" aria-label="Load shared lineup">
+  <h2>Load a shared lineup?</h2>
+  <p style="margin:0" id="impWhat"></p>
+  <p style="margin:0;font-size:14.5px;color:var(--mute)">This replaces the weigh-ins, Outs, locks and starting weight on this device for that meet.</p>
+  <div class="pr"><span class="sp"></span><button id="impNo">Cancel</button><button class="pri" id="impYes">Load lineup</button></div>
+</div></div>
 <textarea id="copyBox" readonly></textarea>
 <p class="foot" id="foot"></p>
 <div class="toast" id="toast"></div>
@@ -275,10 +293,35 @@ $('copy').addEventListener('click',async()=>{const m=DATA.schedule[meetIdx],K=li
   let t=`Knoch vs ${on} — ${m.date}\nMatch  Wt   Knoch                    ${on}\n`;
   for(let i=0;i<13;i++){const w=WTS[(S.meta.start+i)%13];const k=K[w].main,o=O[w].main;t+=`${String(i+1).padStart(2)}    ${String(w).padEnd(4)} ${(k?pretty(k.n)+' ('+k.W+'-'+k.L+')':'OPEN').padEnd(24)} ${o?pretty(o.n)+' ('+o.W+'-'+o.L+')':'OPEN'}\n`}
   try{await navigator.clipboard.writeText(t);toast('Lineup copied')}catch(err){const b=$('copyBox');b.style.display='block';b.value=t;b.focus();b.select();toast('Select and copy the text below')}});
+// ---- share lineup (weigh-ins, outs, locks, start) via link ----
+const b64e=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+const slim=st=>({wi:st.wi||{},out:st.out||{},pins:st.pins||{},extra:st.extra||[]});
+function shareLink(){const m=DATA.schedule[meetIdx];const p={v:1,ymd:m.ymd,opp:oppSlug,meta:S.meta,K:slim(S.K),O:slim(S.O)};return location.origin+location.pathname+'#share='+b64e(JSON.stringify(p))}
+function meetName(ymd,opp){const m=DATA.schedule.find(x=>x.ymd===ymd);return m?(m.date+' — Knoch vs '+(T(opp)?.name||opp)):'a meet that is not on this schedule'}
+function countWI(st){return Object.keys(st.wi||{}).length}
+$('shareBtn').addEventListener('click',()=>{const m=DATA.schedule[meetIdx];$('shWhat').textContent=`${m.date} vs ${T(oppSlug)?.name||'opponent'}: ${countWI(S.K)} Knoch and ${countWI(S.O)} opponent weigh-ins, ${Object.keys(S.K.out||{}).length+Object.keys(S.O.out||{}).length} marked Out, ${Object.keys(S.K.pins||{}).length+Object.keys(S.O.pins||{}).length} locked, starting at ${WTS[S.meta.start]}.`;$('shMsg').textContent='';$('shIn').value='';$('share').hidden=false});
+$('shClose').addEventListener('click',()=>{$('share').hidden=true});
+$('shSend').addEventListener('click',async()=>{const url=shareLink(),m=DATA.schedule[meetIdx];
+  if(navigator.share){try{await navigator.share({title:'Knoch lineup',text:`Knoch lineup for ${m.date} vs ${T(oppSlug)?.name||''}`,url});$('shMsg').textContent='Sent.';return}catch(e){if(e&&e.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(url);$('shMsg').textContent='Link copied. Paste it into a text or email to the other coaches.'}catch(e){$('shMsg').textContent='Copy this link: '+url}});
+$('shCopy').addEventListener('click',async()=>{const url=shareLink();try{await navigator.clipboard.writeText(url);$('shMsg').textContent='Link copied. Paste it into a text or email to the other coaches.'}catch(e){$('shIn').value=url;$('shIn').select();$('shMsg').textContent='Select the link in the box below and copy it.'}});
+let pending=null;
+function readShare(str){const m=String(str||'').match(/#share=([A-Za-z0-9_-]+)/);if(!m)return null;try{const p=JSON.parse(b64d(m[1]));return p&&p.v===1&&p.ymd?p:null}catch(e){return null}}
+function offerImport(p){pending=p;$('impWhat').innerHTML=`<b>${esc(meetName(p.ymd,p.opp))}</b>: ${countWI(p.K)} Knoch and ${countWI(p.O)} opponent weigh-ins, starting at ${WTS[(p.meta&&p.meta.start)||0]}.`;$('imp').hidden=false}
+function doImport(p){const i=DATA.schedule.findIndex(x=>x.ymd===p.ymd);if(i<0){toast('That meet is not on this schedule');return}
+  meetIdx=i;oppSlug=DATA.schedule[i].opps.includes(p.opp)?p.opp:DATA.schedule[i].opps[0];
+  store.set('meta:'+p.ymd,{start:0,allow:0,up:true,...(p.meta||{})});store.set('K:'+p.ymd,{...blank(),...p.K});store.set('O:'+p.ymd+':'+oppSlug,{...blank(),...p.O});
+  load();render();toast('Shared lineup loaded')}
+$('impNo').addEventListener('click',()=>{$('imp').hidden=true;pending=null});
+$('impYes').addEventListener('click',()=>{$('imp').hidden=true;if(pending)doImport(pending);pending=null});
+$('shLoad').addEventListener('click',()=>{const p=readShare($('shIn').value.trim());if(!p){$('shMsg').textContent='That doesn\'t look like a lineup link. Copy the whole link and try again.';return}$('share').hidden=true;offerImport(p)});
+function checkHash(){const p=readShare(location.hash);if(!p)return;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}offerImport(p)}
+window.addEventListener('hashchange',checkHash);
 function toast(s){const t=$('toast');t.textContent=s;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1600)}
 function foot(){$('foot').innerHTML=`Schedule, rosters, weights wrestled and records from <a href="https://www.pa-wrestling.com/hs/teams/knoch/schedule.htm">PA-Wrestling.com</a>, updated ${esc(DATA.asOf)}. Weigh-ins, locks and settings are saved on this iPad for each meet.`;$('upd').textContent='Data: '+DATA.asOf}
 foot();
-applySched();load();render();
+applySched();load();render();checkHash();
 fetch('data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!j.schedule||!j.teams||!(j.stamp>(DATA.stamp||'')))return;const keep=DATA.schedule[meetIdx]?.ymd;DATA=norm(j);applySched();let i=DATA.schedule.findIndex(m=>m.ymd===keep&&m.opps.length);meetIdx=i<0?pickMeet():i;oppSlug=oppSlug&&DATA.schedule[meetIdx].opps.includes(oppSlug)?oppSlug:null;load();render();foot();}).catch(()=>{});
 
 // ---- paste to refresh ----
